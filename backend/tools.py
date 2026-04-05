@@ -575,6 +575,27 @@ def update_project_details(project_id: str, field_to_update: str, new_value: str
         conn.close()
 
 @tool
+def get_all_projects() -> str:
+    """Get a list of all projects and their basic details."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT project_id, project_tittle, status, stage_status FROM project ORDER BY project_tittle")
+        rows = cur.fetchall()
+        if not rows:
+            return "No projects found in the system."
+        
+        result_lines = ["📋 All Projects:"]
+        for row in rows:
+            result_lines.append(f"- Proj ID: {row[0]} | Title: {row[1]} | Status: {row[2]} | Stage: {row[3]}")
+        return "\n".join(result_lines)
+    except Exception as e:
+        return f"❌ Error fetching projects: {str(e)}"
+    finally:
+        cur.close()
+        conn.close()
+
+@tool
 def delete_project(project_id: str) -> str:
     """Delete a project."""
     conn = get_db_connection()
@@ -653,6 +674,6 @@ ALL_TOOLS = [
     create_supervisor, remove_supervisor, approve_supervisor, reject_supervisor, update_supervisor_details, get_supervisor_record, get_all_supervisors,
     activate_user, deactivate_user,
     create_team, view_all_teams, approve_team_formation, modify_team_members, delete_team, view_team_projects, override_team_project_selection,
-    create_project, get_projects_by_supervisor, assign_supervisor_to_project, update_project_details, delete_project,
+    create_project, get_all_projects, get_projects_by_supervisor, assign_supervisor_to_project, update_project_details, delete_project,
     count_students, count_supervisors, count_projects
 ]

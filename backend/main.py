@@ -4,7 +4,7 @@ from pydantic import BaseModel
 import os
 
 from chatbot_engine import invoke_chatbot
-from tools import get_db_connection
+from tools import get_db_connection, ALL_TOOLS
 
 app = FastAPI(title="Admin Chatbot API")
 
@@ -72,9 +72,9 @@ def get_supervisors():
     try:
         conn = get_db_connection()
         cur = conn.cursor()
-        cur.execute("SELECT supervisor_id, name FROM supervisor ORDER BY name")
+        cur.execute("SELECT supervisor_id, name, branch FROM supervisor ORDER BY name")
         rows = cur.fetchall()
-        return [{"id": row[0], "name": row[1]} for row in rows]
+        return [{"id": row[0], "name": f"{row[1]} (Dept: {row[2]})"} for row in rows]
     except Exception as e:
         return {"error": str(e)}
     finally:
@@ -82,3 +82,74 @@ def get_supervisors():
             cur.close()
         if conn:
             conn.close()
+
+@app.get("/api/teams")
+def get_teams():
+    conn = None
+    cur = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT t.team_id, s.name as leader_name, t.team_length
+            FROM team t
+            LEFT JOIN students s ON t.leader_id = s.student_id
+            ORDER BY t.created_at DESC
+        """)
+        rows = cur.fetchall()
+        return [{"id": row[0], "name": f"{row[0]} - Leader: {row[1]} ({row[2]} Members)"} for row in rows]
+    except Exception as e:
+        return {"error": str(e)}
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+from fastapi import Body
+
+@app.post("/api/tools/{tool_name}")
+def execute_dynamic_tool(tool_name: str, arguments: dict = Body(...)):
+    if tool_name == "send_email":
+        try:
+            import smtplib
+            from email.mime.text import MIMEText
+            from email.mime.multipart import MIMEMultipart
+            
+            sender = os.getenv("MAIL_FROM")
+            username = os.getenv("MAIL_USERNAME")
+            password = os.getenv("MAIL_PASSWORD")
+            host = os.getenv("MAIL_HOST", "smtp.gmail.com")
+            port = int(os.getenv("MAIL_PORT", 587))
+            
+            raw_recipients = arguments.get("recipients", "")
+            if isinstance(raw_recipients, str):
+                recipients = [r.strip() for r in raw_recipients.split(",") if r.strip()]
+            else:
+                recipients = raw_recipients
+                
+            msg = MIMEMultipart()
+            msg['From'] = sender
+            msg['To'] = ", ".join(recipients)
+            msg['Subject'] = arguments.get("subject", "No Subject")
+            msg.attach(MIMEText(arguments.get("body", ""), 'plain'))
+            
+            server = smtplib.SMTP(host, port)
+            server.starttls()
+            server.login(username, password)
+            server.send_message(msg)
+            server.quit()
+            
+            return {"message": "Email sent to SMTP relay successfully."}
+        except Exception as e:
+            return {"error": f"Failed to send email: {str(e)}"}
+        
+    tool_map = {t.name: t for t in ALL_TOOLS}
+    if tool_name not in tool_map:
+        return {"error": f"Tool {tool_name} not found"}
+        
+    try:
+        res = tool_map[tool_name].invoke(arguments)
+        return {"message": res}
+    except Exception as e:
+        return {"error": str(e)}
