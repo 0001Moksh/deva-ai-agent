@@ -550,6 +550,58 @@ def assign_supervisor_to_project(project_id: str, supervisor_id: str) -> str:
         cur.close()
         conn.close()
 
+@tool
+def update_project_details(project_id: str, field_to_update: str, new_value: str) -> str:
+    """Update details of a project. Allowed fields: project_tittle, project_description, status, stage_status."""
+    allowed_fields = ["project_tittle", "project_description", "status", "stage_status"]
+    if field_to_update not in allowed_fields:
+        return f"❌ Invalid field. Allowed fields: {', '.join(allowed_fields)}"
+    
+    conn = get_db_connection()
+    cur = conn.cursor()
+    try:
+        query = f"UPDATE project SET {field_to_update} = %s WHERE project_id = %s RETURNING project_tittle"
+        cur.execute(query, (new_value, project_id))
+        row = cur.fetchone()
+        if row:
+            conn.commit()
+            return f"✅ Project '{row[0]}' (ID: {project_id}) updated successfully."
+        return f"❌ Project with ID '{project_id}' not found."
+    except Exception as e:
+        conn.rollback()
+        return f"❌ Failed to update project: {str(e)}"
+    finally:
+        cur.close()
+        conn.close()
+
+@tool
+def delete_project(project_id: str) -> str:
+    """Delete a project."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT team_id FROM project WHERE project_id = %s", (project_id,))
+        row = cur.fetchone()
+        if not row:
+            return f"❌ Project with ID '{project_id}' not found."
+            
+        team_id = row[0]
+        cur.execute("DELETE FROM project WHERE project_id = %s RETURNING project_tittle", (project_id,))
+        del_row = cur.fetchone()
+        if del_row:
+            if team_id:
+                cur.execute("UPDATE team SET project_id = NULL WHERE team_id = %s", (team_id,))
+            conn.commit()
+            return f"✅ Project '{del_row[0]}' (ID: {project_id}) deleted successfully."
+        return f"❌ Project with ID '{project_id}' not found."
+    except Exception as e:
+        conn.rollback()
+        return f"❌ Failed to delete project: {str(e)}"
+    finally:
+        cur.close()
+        conn.close()
+
+
 # --- ANALYTICS ---
 @tool
 def count_students() -> str:
@@ -601,6 +653,6 @@ ALL_TOOLS = [
     create_supervisor, remove_supervisor, approve_supervisor, reject_supervisor, update_supervisor_details, get_supervisor_record, get_all_supervisors,
     activate_user, deactivate_user,
     create_team, view_all_teams, approve_team_formation, modify_team_members, delete_team, view_team_projects, override_team_project_selection,
-    create_project, get_projects_by_supervisor, assign_supervisor_to_project,
+    create_project, get_projects_by_supervisor, assign_supervisor_to_project, update_project_details, delete_project,
     count_students, count_supervisors, count_projects
 ]

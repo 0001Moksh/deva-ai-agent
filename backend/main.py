@@ -1,16 +1,24 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+import os
 
 from chatbot_engine import invoke_chatbot
 from tools import get_db_connection
 
 app = FastAPI(title="Admin Chatbot API")
 
-# Update CORS if needed for specific domains
+# Allow Vercel frontend + localhost during local development.
+raw_origins = os.getenv(
+    "FRONTEND_ORIGINS",
+    "https://deva-ai-agent.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000",
+)
+allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -41,28 +49,36 @@ def chat_endpoint(request: ChatRequest):
 
 @app.get("/api/students")
 def get_students():
-    conn = get_db_connection()
-    cur = conn.cursor()
+    conn = None
+    cur = None
     try:
+        conn = get_db_connection()
+        cur = conn.cursor()
         cur.execute("SELECT student_id, name FROM students ORDER BY name")
         rows = cur.fetchall()
         return [{"id": row[0], "name": row[1]} for row in rows]
     except Exception as e:
         return {"error": str(e)}
     finally:
-        cur.close()
-        conn.close()
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
 
 @app.get("/api/supervisors")
 def get_supervisors():
-    conn = get_db_connection()
-    cur = conn.cursor()
+    conn = None
+    cur = None
     try:
+        conn = get_db_connection()
+        cur = conn.cursor()
         cur.execute("SELECT supervisor_id, name FROM supervisor ORDER BY name")
         rows = cur.fetchall()
         return [{"id": row[0], "name": row[1]} for row in rows]
     except Exception as e:
         return {"error": str(e)}
     finally:
-        cur.close()
-        conn.close()
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()

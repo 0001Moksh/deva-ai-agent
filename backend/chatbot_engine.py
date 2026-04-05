@@ -48,7 +48,7 @@ Available tools mapping exactly to the backend:
 - SUPERVISOR: create_supervisor, remove_supervisor, approve_supervisor, reject_supervisor, update_supervisor_details, get_supervisor_record, get_all_supervisors
 - USER CONTROL: activate_user, deactivate_user
 - TEAM: create_team, view_all_teams, approve_team_formation, modify_team_members, delete_team, view_team_projects, override_team_project_selection
-- PROJECT: create_project, get_projects_by_supervisor
+- PROJECT: create_project, get_projects_by_supervisor, update_project_details, delete_project
 - ANALYTICS: count_students, count_supervisors, count_projects
 
 CRITICAL RULES:
@@ -59,6 +59,7 @@ CRITICAL RULES:
 5. DYNAMIC SELECTION (CRITICAL): If you need the user to pick from a list of students or supervisors, reply with EXACTLY this string somewhere in your message depending on what you need: 
    `[ACTION: SELECT_STUDENTS]` or `[ACTION: SELECT_SUPERVISORS]`. 
    This triggers the frontend to show a dropdown to the user. Wait for the user to reply with their selection before triggering the tool.
+6. DELETION CONFIRMATION (CRITICAL): When the user asks to delete ANY entity (Project, Team, Student, Supervisor), DO NOT call the delete tool right away. Instead, reply with a confirmation message asking if they are sure, and append EXACTLY `[ACTION: CONFIRM_DELETE]` to your message. The frontend will display Yes/No buttons. Wait for the user to confirm before calling the tool.
 """
 
 llm_with_tools = llm.bind_tools(ALL_TOOLS)

@@ -4,6 +4,8 @@ import remarkGfm from 'remark-gfm';
 import { Send, Bot, User, Settings, Sparkles, CheckSquare } from 'lucide-react';
 import './index.css';
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+
 function App() {
   const [userId, setUserId] = useState('');
   const [showSetup, setShowSetup] = useState(true);
@@ -28,12 +30,12 @@ function App() {
   // Fetch available entities for dropdowns quietly when logged in
   useEffect(() => {
     if (!showSetup) {
-      fetch('http://127.0.0.1:8000/api/students')
+      fetch(`${API_BASE_URL}/api/students`)
         .then(res => res.json())
         .then(data => setStudents(data.error ? [] : data))
         .catch(err => console.error("Error fetching students:", err));
         
-      fetch('http://127.0.0.1:8000/api/supervisors')
+      fetch(`${API_BASE_URL}/api/supervisors`)
         .then(res => res.json())
         .then(data => setSupervisors(data.error ? [] : data))
         .catch(err => console.error("Error fetching supervisors:", err));
@@ -64,6 +66,9 @@ function App() {
     } else if (text.includes('[ACTION: SELECT_SUPERVISORS]')) {
       action = 'SELECT_SUPERVISORS';
       cleanText = text.replace('[ACTION: SELECT_SUPERVISORS]', '').trim();
+    } else if (text.includes('[ACTION: CONFIRM_DELETE]')) {
+      action = 'CONFIRM_DELETE';
+      cleanText = text.replace('[ACTION: CONFIRM_DELETE]', '').trim();
     }
     return { cleanText, action };
   };
@@ -94,7 +99,7 @@ function App() {
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/chat', {
+      const response = await fetch(`${API_BASE_URL}/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -119,7 +124,7 @@ function App() {
       setMessages(prev => [...prev, {
         id: Date.now() + 1,
         role: 'assistant',
-        content: `❌ Connection Error: Ensure the FastAPI backend is running on port 8000.\n\nDetail: ${error.message}`,
+        content: `❌ Connection Error: Ensure the backend is reachable at ${API_BASE_URL}.\n\nDetail: ${error.message}`,
         action: null
       }]);
     } finally {
@@ -130,7 +135,37 @@ function App() {
   const ActionUI = ({ action, messageId }) => {
     const [selectedIds, setSelectedIds] = useState([]);
     
+    
     if (!action) return null;
+
+    if (action === 'CONFIRM_DELETE') {
+      return (
+        <div className="action-ui delete-confirm" style={{ borderLeftColor: '#e74c3c' }}>
+          <h4 style={{ color: '#e74c3c' }}>Confirm Deletion?</h4>
+          <p style={{ fontSize: '0.9rem', marginBottom: '15px' }}>Please double-check before proceeding. This action cannot be undone.</p>
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <button 
+              onClick={() => {
+                handleSendMessage("Yes, confirm deletion.");
+                setMessages(prev => prev.map(m => m.id === messageId ? { ...m, action: null } : m));
+              }} 
+              style={{ backgroundColor: '#e74c3c', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', flex: 1 }}
+            >
+              Yes, Delete
+            </button>
+            <button 
+              onClick={() => {
+                handleSendMessage("No, cancel deletion.");
+                setMessages(prev => prev.map(m => m.id === messageId ? { ...m, action: null } : m));
+              }}
+              style={{ backgroundColor: '#333', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', flex: 1 }}
+            >
+              No, Cancel
+            </button>
+          </div>
+        </div>
+      );
+    }
 
     const list = action === 'SELECT_STUDENTS' ? students : supervisors;
     const label = action === 'SELECT_STUDENTS' ? 'Students' : 'Supervisors';
