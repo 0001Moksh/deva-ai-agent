@@ -161,6 +161,50 @@ def search_student_by_name(name: str) -> str:
         cur.close()
         conn.close()
 
+@tool
+def get_students_without_team() -> str:
+    """Get a list of students who are NOT part of any team (neither as a leader nor as a member)."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT leader_id, team_member_array FROM team")
+        teams = cur.fetchall()
+        assigned_student_ids = set()
+        for row in teams:
+            leader_id = row[0]
+            team_member_array = row[1]
+            if leader_id:
+                assigned_student_ids.add(leader_id)
+            if team_member_array:
+                if isinstance(team_member_array, str):
+                    try:
+                        members = json.loads(team_member_array)
+                    except:
+                        members = []
+                else:
+                    members = team_member_array
+                if isinstance(members, list):
+                    for m in members:
+                        assigned_student_ids.add(m)
+        
+        cur.execute("SELECT student_id, name, rollno, batch, branch, mail FROM students ORDER BY name")
+        all_students = cur.fetchall()
+        
+        unassigned_students = []
+        for s in all_students:
+            if s[0] not in assigned_student_ids:
+                unassigned_students.append(dict(zip(["student_id", "name", "rollno", "batch", "branch", "email"], s)))
+        
+        if not unassigned_students:
+            return "No unassigned students found. All students are part of a team."
+        
+        return json.dumps({"total_unassigned": len(unassigned_students), "students": unassigned_students}, indent=2)
+    except Exception as e:
+        return f"❌ Error fetching unassigned students: {str(e)}"
+    finally:
+        cur.close()
+        conn.close()
+
 
 # --- SUPERVISOR ---
 @tool
@@ -304,6 +348,50 @@ def get_all_supervisors() -> str:
         cur.close()
         conn.close()
 
+@tool
+def get_unassigned_supervisors() -> str:
+    """Get a list of supervisors who are NOT currently assigned to any project."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("""
+            SELECT s.supervisor_id, s.name, s.branch, s.mail 
+            FROM supervisor s
+            WHERE s.supervisor_id NOT IN (
+                SELECT p.supervisor_id 
+                FROM project p 
+                WHERE p.supervisor_id IS NOT NULL
+            )
+            ORDER BY s.name
+        """)
+        rows = cur.fetchall()
+        if not rows:
+            return "All existing supervisors are assigned to at least one project, or no supervisors exist."
+        supervisors = [dict(zip(["supervisor_id", "name", "branch", "mail"], row)) for row in rows]
+        return json.dumps({"total_unassigned": len(supervisors), "supervisors": supervisors}, indent=2)
+    except Exception as e:
+        return f"❌ Error fetching unassigned supervisors: {str(e)}"
+    finally:
+        cur.close()
+        conn.close()
+
+@tool
+def search_supervisor_by_name(name: str) -> str:
+    """Search for a supervisor by name."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT supervisor_id, name, branch, mail, enroll_status FROM supervisor WHERE name ILIKE %s LIMIT 10", (f"%{name}%",))
+        rows = cur.fetchall()
+        if not rows:
+            return f"No supervisor found with name containing '{name}'."
+        supervisors = [dict(zip(["supervisor_id", "name", "branch", "mail", "enroll_status"], row)) for row in rows]
+        return json.dumps({"total_found": len(supervisors), "supervisors": supervisors}, indent=2)
+    except Exception as e:
+        return f"❌ Error searching supervisors: {str(e)}"
+    finally:
+        cur.close()
+        conn.close()
 
 # --- USER CONTROL ---
 @tool
@@ -390,11 +478,11 @@ def view_all_teams() -> str:
     conn = get_db_connection()
     cur = conn.cursor()
     try:
-        cur.execute("SELECT team_id, leader_id, project_id, team_complete_status, team_length FROM team ORDER BY team_id")
+        cur.execute("SELECT t.team_id, t.leader_id, s.name as leader_name, t.project_id, t.team_complete_status, t.team_length FROM team t LEFT JOIN students s ON t.leader_id = s.student_id ORDER BY t.team_id")
         rows = cur.fetchall()
         if not rows:
             return "No teams found."
-        teams = [dict(zip(["team_id", "leader_id", "project_id", "team_complete_status", "team_length"], row)) for row in rows]
+        teams = [dict(zip(["team_id", "leader_id", "leader_name", "project_id", "team_complete_status", "team_length"], row)) for row in rows]
         return json.dumps({"total": len(teams), "teams": teams}, indent=2)
     except Exception as e:
         return f"❌ Error fetching teams: {str(e)}"
@@ -580,17 +668,39 @@ def get_all_projects() -> str:
     conn = get_db_connection()
     cur = conn.cursor()
     try:
-        cur.execute("SELECT project_id, project_tittle, status, stage_status FROM project ORDER BY project_tittle")
+        cur.execute("SELECT project_id, project_tittle, status, stage_status, supervisor_id FROM project ORDER BY project_tittle")
         rows = cur.fetchall()
         if not rows:
             return "No projects found in the system."
         
         result_lines = ["📋 All Projects:"]
         for row in rows:
-            result_lines.append(f"- Proj ID: {row[0]} | Title: {row[1]} | Status: {row[2]} | Stage: {row[3]}")
+            sup_info = f"Sup: {row[4]}" if row[4] else "Sup: NONE (Unassigned)"
+            result_lines.append(f"- Proj ID: {row[0]} | Title: {row[1]} | Status: {row[2]} | Stage: {row[3]} | {sup_info}")
         return "\n".join(result_lines)
     except Exception as e:
         return f"❌ Error fetching projects: {str(e)}"
+    finally:
+        cur.close()
+        conn.close()
+
+@tool
+def get_unassigned_projects() -> str:
+    """Get a list of projects that currently DO NOT have a supervisor assigned (supervisor_id IS NULL)."""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT project_id, project_tittle, status, stage_status FROM project WHERE supervisor_id IS NULL ORDER BY project_tittle")
+        rows = cur.fetchall()
+        if not rows:
+            return "No unassigned projects found. All projects have a supervisor."
+        
+        result_lines = ["📋 Unassigned Projects (No Supervisor):"]
+        for row in rows:
+            result_lines.append(f"- Proj ID: {row[0]} | Title: {row[1]} | Status: {row[2]} | Stage: {row[3]}")
+        return "\n".join(result_lines)
+    except Exception as e:
+        return f"❌ Error fetching unassigned projects: {str(e)}"
     finally:
         cur.close()
         conn.close()
@@ -669,11 +779,23 @@ def count_projects() -> str:
         cur.close()
         conn.close()
 
+@tool
+def generate_email_ui(recipients: list[str], subject: str, body: str) -> str:
+    """Generate the UI component for drafting and sending emails. 
+    Call this tool when the user asks to send an email. 
+    You MUST output the exact return value of this tool verbatim in your conversational response so the UI renders it."""
+    payload = {
+        "recipients": recipients,
+        "subject": subject,
+        "body": body
+    }
+    return f"\n[ACTION: EMAIL_COMPOSER]\npayload: {json.dumps(payload, indent=2)}\n"
+
 ALL_TOOLS = [
-    create_student, remove_student, update_student_details, get_student_record, search_student_by_name,
-    create_supervisor, remove_supervisor, approve_supervisor, reject_supervisor, update_supervisor_details, get_supervisor_record, get_all_supervisors,
+    create_student, remove_student, update_student_details, get_student_record, search_student_by_name, get_students_without_team,
+    create_supervisor, remove_supervisor, approve_supervisor, reject_supervisor, update_supervisor_details, get_supervisor_record, get_all_supervisors, get_unassigned_supervisors, search_supervisor_by_name,
     activate_user, deactivate_user,
     create_team, view_all_teams, approve_team_formation, modify_team_members, delete_team, view_team_projects, override_team_project_selection,
-    create_project, get_all_projects, get_projects_by_supervisor, assign_supervisor_to_project, update_project_details, delete_project,
-    count_students, count_supervisors, count_projects
+    create_project, get_all_projects, get_unassigned_projects, get_projects_by_supervisor, assign_supervisor_to_project, update_project_details, delete_project,
+    count_students, count_supervisors, count_projects, generate_email_ui
 ]

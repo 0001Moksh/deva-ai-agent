@@ -311,6 +311,14 @@ function App() {
       }
       return initial;
     });
+    
+    // Fix: Move emailData state to the top level of the component to obey Rules of Hooks
+    const [emailData, setEmailData] = useState(() => {
+      if (action === 'EMAIL_COMPOSER' && payload) {
+        return { recipients: (payload.recipients || []).join(', '), subject: payload.subject || '', body: payload.body || '' };
+      }
+      return { recipients: '', subject: '', body: '' };
+    });
 
     if (!action) return null;
 
@@ -369,7 +377,6 @@ function App() {
     }
 
     if (action === 'EMAIL_COMPOSER' && payload) {
-      const [emailData, setEmailData] = useState({ recipients: (payload.recipients || []).join(', '), subject: payload.subject || '', body: payload.body || '' });
       return (
         <div className="action-ui email-composer">
           <h4><Mail size={16} /> Email Composer</h4>
@@ -378,8 +385,8 @@ function App() {
             <input className="chat-input" value={emailData.subject} onChange={e => setEmailData(prev => ({ ...prev, subject: e.target.value }))} placeholder="Subject" />
             <textarea className="chat-input" rows="6" value={emailData.body} onChange={e => setEmailData(prev => ({ ...prev, body: e.target.value }))} placeholder="Body" />
             <div style={{ display: 'flex', gap: '10px', marginTop: '5px' }}>
-              <button onClick={() => executeBackendTool('/api/tools/send_email', emailData, messageId, "Email queued.")} className="confirm-btn" style={{ flex: 1 }}>Send Email</button>
-              <button onClick={() => setMessages(prev => prev.map(m => m.id === messageId ? { ...m, actions: [] } : m))} className="confirm-btn" style={{ flex: 1, background: '#222' }}>Discard</button>
+              <button onClick={() => executeBackendTool('/api/tools/send_email', emailData, messageId, "Email queued.")} className="form-submit-btn" style={{ flex: 1, padding: '10px' }}>Send Email</button>
+              <button onClick={() => setMessages(prev => prev.map(m => m.id === messageId ? { ...m, actions: [] } : m))} className="form-submit-btn" style={{ flex: 1, padding: '10px', background: '#333', color: 'white' }}>Discard</button>
             </div>
           </div>
         </div>

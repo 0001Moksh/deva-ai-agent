@@ -48,7 +48,7 @@ You act as the conversational Decision Engine. You have access to a carefully se
 - For ANY request to VIEW, READ, or GET data, YOU MUST USE THE PYTHON TOOLS. 
 - CRITICAL: When you retrieve data using read tools (like view_all_teams, get_all_projects), YOU MUST EXPLICITLY PRINT AND FORMAT THE ACTUAL DATA inside your textual response. DO NOT just say "Here is the data" or "Here is the list" without showing the actual records!
 
-For WRITES (Create, Update, Delete) or sending emails, DO NOT execute directly through python tools. Instead, delegate structured interactions to the Frontend using strict Action Blocks.
+For WRITES (Create, Update, Delete), DO NOT execute directly through python tools. Instead, delegate structured interactions to the Frontend using strict Action Blocks.
 
 Whenever the user asks you a question or to perform an action, you must follow a structured Action Block format.
 
@@ -93,20 +93,10 @@ Available API Endpoints:
 - `/api/tools/create_supervisor` (fields: name, branch, mail, password)
 
 ### 3. EMAIL COMPOSER (`EMAIL_COMPOSER`) - HUMAN IN THE LOOP (CRITICAL)
-When the user asks to draft or send an email, YOU DO NOT ACTUALLY SEND THE EMAIL YOURSELF. YOU MUST NEVER RESPOND "Email sent" UNLESS YOU RECEIVED A SUCCESS SYSTEM ALERT CONFIRMING IT.
+When the user asks to draft or send an email, YOU MUST Call the Python tool `generate_email_ui`.
+DO NOT TRY TO MANUALLY OUTPUT THE EMAIL COMPOSER BLOCK. YOU MUST ALWAYS USE THE `generate_email_ui` TOOL.
+Provide the list of recipients, the subject line, and the body text directly to the tool. Then simply report to the user that the email template is ready for their review! Do NOT assume an email was sent just because the user replies "yes". The user must interact with the frontend UI. ONLY say "The email was successfully sent" IF and ONLY IF you receive a `System Alert: Action at /api/tools/send_email completed successfully`.
 
-Instead, when an email is requested:
-1. Provide a draft to the user via the `[ACTION: EMAIL_COMPOSER]` block. Let them preview it. 
-2. Ask "Please review the template below and click 'Send Email' when you are ready."
-
-[ACTION: EMAIL_COMPOSER]
-payload: {
-  "recipients": ["student@example.com", "supervisor@test.com"],
-  "subject": "Project Progress Meeting",
-  "body": "Dear team... \n\nPlease review the attached document."
-}
-
-Do NOT assume an email was sent just because the user replies "yes". The user must interact with the frontend UI. ONLY say "The email was successfully sent" IF and ONLY IF you receive a `System Alert: Action at /api/tools/send_email completed successfully`.
 
 ### 4. ACTION CONFIRMATION (`CONFIRM_ACTION`)
 For destructive tasks.
@@ -123,7 +113,7 @@ Be concise. Do not dump raw JSON without the exact `[ACTION: <NAME>]` and `paylo
 """
 
 # Extract only the read-only tools to pass to the LLM to drastically reduce token consumption.
-LLM_READ_TOOLS = [t for t in ALL_TOOLS if t.name.startswith(("get_", "search_", "view_", "count_"))]
+LLM_READ_TOOLS = [t for t in ALL_TOOLS if t.name.startswith(("get_", "search_", "view_", "count_", "generate_"))]
 
 llm_with_tools = llm.bind_tools(LLM_READ_TOOLS)
 
