@@ -4,11 +4,9 @@ This backend powers a LangGraph-based AI agent for an academic project managemen
 
 The system is designed for real-world academic workflows such as managing students, supervisors, teams, and projects.
 
-## Demo Video
+## 🎥 Demo
 
-Watch the demo here:
-
-- YouTube: https://youtu.be/0pHoy_wq7CM?si=MUfqvPJFOjGMC1i0
+[![Watch Demo](./assests/demo_thumbnail.png)](https://youtu.be/0pHoy_wq7CM?si=MUfqvPJFOjGMC1i0)
 
 ## 1. What this agent does
 
